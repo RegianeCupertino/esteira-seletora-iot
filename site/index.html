@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Esteira Seletora IoT • Telemetria & Sistemas Embarcados</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --bg-escuro: #060d0b;
@@ -462,8 +463,8 @@
       color: var(--texto-suave);
     }
 
-    /* Coluna Direita: Painel Técnico Embarcado */
-    .painel-tecnico {
+    /* Coluna Direita: Painel Técnico Embarcado + QR Download APK */
+    .coluna-direita {
       position: sticky;
       top: 20px;
     }
@@ -472,14 +473,14 @@
       margin-top: 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .spec-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 10px 12px;
+      padding: 9px 12px;
       background-color: var(--bg-escuro);
       border: 1px solid var(--borda-sutil);
       border-radius: 10px;
@@ -499,8 +500,8 @@
     }
 
     .pipeline-box {
-      margin-top: 16px;
-      padding: 14px;
+      margin-top: 14px;
+      padding: 12px 14px;
       background-color: var(--bg-escuro);
       border: 1px dashed var(--borda-destaque);
       border-radius: 12px;
@@ -511,9 +512,9 @@
       align-items: center;
       gap: 10px;
       font-family: var(--mono);
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       color: var(--texto-suave);
-      padding: 5px 0;
+      padding: 4px 0;
     }
 
     .dot-etapa {
@@ -526,21 +527,64 @@
 
     .btn-sync {
       width: 100%;
-      margin-top: 16px;
-      padding: 11px;
+      margin-top: 14px;
+      padding: 10px;
       background-color: rgba(16, 185, 129, 0.14);
       color: var(--verde-claro);
       border: 1px solid var(--verde-principal);
       font-weight: 700;
       border-radius: 10px;
       cursor: pointer;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       transition: all 0.2s ease;
     }
 
     .btn-sync:hover {
       background-color: var(--verde-principal);
       color: #042f2e;
+    }
+
+    /* Card App Mobile / QR Code */
+    .card-app-download {
+      text-align: center;
+      border-color: var(--borda-destaque);
+      background: linear-gradient(180deg, var(--card-elevado) 0%, var(--card-escuro) 100%);
+    }
+
+    .qr-moldura {
+      background-color: #ffffff;
+      padding: 12px;
+      border-radius: 12px;
+      display: inline-block;
+      margin: 14px auto;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-baixar-apk {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 11px 14px;
+      background-color: var(--verde-principal);
+      color: #042f2e;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 0.84rem;
+      border-radius: 10px;
+      transition: background-color 0.2s ease;
+    }
+
+    .btn-baixar-apk:hover {
+      background-color: var(--verde-claro);
+    }
+
+    .versao-apk {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--texto-apagado);
+      margin-top: 8px;
     }
 
     .alerta-erro {
@@ -736,9 +780,9 @@
         </div>
       </div>
 
-      <!-- COLUNA DIREITA: ARQUITETURA & DIAGNÓSTICO EMBARCADO -->
-      <div>
-        <div class="card painel-tecnico">
+      <!-- COLUNA DIREITA: ARQUITETURA EMBARCADA + DOWNLOAD DO APP -->
+      <div class="coluna-direita">
+        <div class="card">
           <div class="label-secao" style="color: var(--ciano-tech);">Arquitetura Embarcada</div>
           <p style="font-size: 0.8rem; color: var(--texto-suave); margin-top: 4px;">
             Especificações do nó de borda e pipeline serverless de telemetria.
@@ -777,6 +821,28 @@
 
           <button class="btn-sync" onclick="atualizarAoVivo()">Forçar Sincronização Agora</button>
         </div>
+
+        <!-- CARD QR CODE FIXO PARA BAIXAR O APK -->
+        <div class="card card-app-download">
+          <div class="label-secao" style="color: var(--verde-claro);">Acesso Mobile • Sem Instalação</div>
+          <p style="font-size: 0.78rem; color: var(--texto-suave); margin-top: 4px;">
+            Escaneie para acompanhar a esteira em tempo real direto no navegador.
+          </p>
+
+          <div class="qr-moldura">
+            <div id="qrcodeApp"></div>
+          </div>
+
+          <a
+            href="https://regianecupertino.github.io/esteira-seletora-iot/";
+            class="btn-baixar-apk"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Abrir Painel no Celular
+          </a>
+          <div class="versao-apk">Android & iOS • Web App IoT</div>
+        </div>
       </div>
     </div>
   </div>
@@ -784,6 +850,7 @@
   <script>
     const API_AO_VIVO = "https://cshceo6mvxl5u377ipze5bftfe0hqmyp.lambda-url.us-east-1.on.aws/";
     const API_HISTORICO = "https://f4fefanan7o6rand2avfjmnwde0iaego.lambda-url.us-east-1.on.aws/";
+    const LINK_DOWNLOAD_APK = "https://regianecupertino.github.io/esteira-seletora-iot/";
 
     let dataSelecionada = null;
 
@@ -933,6 +1000,16 @@
       dataSelecionada = data;
       carregarHistoricoBD(data);
     }
+
+    // Gera automaticamente o QR Code fixo do APK no GitHub Releases
+    new QRCode(document.getElementById("qrcodeApp"), {
+      text: LINK_DOWNLOAD_APK,
+      width: 155,
+      height: 155,
+      colorDark: "#060d0b",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.M
+    });
 
     // Inicialização
     atualizarAoVivo();
