@@ -856,8 +856,8 @@
 
     function formatarCor(sigla) {
       const s = (sigla || "").toUpperCase();
-      if (s === "V") return { nome: "Vermelho", classe: "bg-v", sigla: "V" };
-      if (s === "VD" || s === "G") return { nome: "Verde", classe: "bg-vd", sigla: "VD" };
+      if (s === "V" || s === "VERMELHO") return { nome: "Vermelho", classe: "bg-v", sigla: "V" };
+      if (s === "VD" || s === "G" || s === "VERDE" || s === "AZUL") return { nome: "Verde", classe: "bg-vd", sigla: "VD" };
       return { nome: "Aguardando", classe: "bg-nd", sigla: "-" };
     }
 
@@ -879,7 +879,7 @@
 
         const total = json.tampas_passadas || 0;
         const vermelho = json.vermelho || 0;
-        const verde = json.verde || 0;
+        const verde = (json.verde !== undefined ? json.verde : json.azul) || 0;
         const somaCores = vermelho + verde;
         const pctV = somaCores > 0 ? Math.round((vermelho * 100) / somaCores) : 0;
         const pctVd = somaCores > 0 ? Math.round((verde * 100) / somaCores) : 0;
@@ -959,7 +959,7 @@
         `).join("");
 
         const vDia = detalhe.vermelho || 0;
-        const vdDia = detalhe.verde || 0;
+        const vdDia = (detalhe.verde !== undefined ? detalhe.verde : detalhe.azul) || 0;
         const soma = vDia + vdDia;
         const pctV = soma > 0 ? Math.round((vDia * 100) / soma) : 0;
         const pctVd = soma > 0 ? Math.round((vdDia * 100) / soma) : 0;
