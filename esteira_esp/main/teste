@@ -1,0 +1,292 @@
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/event_groups.h"
+#include "esp_system.h"
+#include "esp_wifi.h"
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_err.h"
+#include "nvs_flash.h"
+#include "mqtt_client.h"
+#include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "driver/i2c.h"
+#include "cJSON.h"
+
+static const char *TAG = "ESTEIRA_AWS";
+
+// --- CONFIGURAÇÕES DE REDE E AWS ---
+#define WIFI_SSID           "R"
+#define WIFI_PASS           "@1234567"
+#define AWS_IOT_ENDPOINT    "mqtts://a1a2p8bifpag76-ats.iot.us-east-1.amazonaws.com:8883"
+#define CLIENT_ID           "ESP32_S3_Esteira"
+
+#define TOPIC_PUB_STATUS    "esteira/status"
+#define TOPIC_SUB_COMANDO   "esteira/comando"
+
+// Certificados AWS
+extern const uint8_t aws_root_ca_pem_start[] asm("_binary_AmazonRootCA1_pem_start");
+extern const uint8_t certificate_pem_crt_start[] asm("_binary_certificate_pem_crt_start");
+extern const uint8_t private_pem_key_start[] asm("_binary_private_pem_key_start");
+
+// --- PINAGEM HARDWARE (ESP32-S3) ---
+// Servos (LEDC PWM - Timer 0 em 50Hz, 14 bits no ESP32-S3)
+#define PIN_SERVO_VERMELHO  GPIO_NUM_4
+#define PIN_SERVO_AZUL      GPIO_NUM_5
+#define ANGULO_REPOUSO      0
+#define ANGULO_ABERTURA     120     // 120 graus anti-horário
+
+// I2C Sensor de Cor TCS34725
+#define I2C_MASTER_SDA_IO   GPIO_NUM_8
+#define I2C_MASTER_SCL_IO   GPIO_NUM_9
+#define I2C_MASTER_NUM      I2C_NUM_0
+#define TCS34725_ADDR       0x29
+
+// --- VARIÁVEIS DE CONTROLE E EVENTOS ---
+static esp_mqtt_client_handle_t mqtt_client = NULL;
+static bool sistema_ativo = true;   // Inicia ativo para detectar direto pelo RGB
+static int cont_vermelho = 0;
+static int cont_azul = 0;
+
+static EventGroupHandle_t s_wifi_event_group;
+#define WIFI_CONNECTED_BIT BIT0
+
+// --- FUNÇÕES DOS SERVOS (TIMER 0 - 50Hz, 14-bit) ---
+
+static uint32_t angulo_para_duty(int angulo) {
+    float pulso_ms = 0.5f + ((float)angulo / 180.0f) * 2.0f;
+    return (uint32_t)((pulso_ms / 20.0f) * 16383.0f);
+}
+
+static void mover_servo(ledc_channel_t canal, int angulo) {
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, canal, angulo_para_duty(angulo));
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, canal);
+}
+
+static void acionar_descarte_task(void *pvParameters) {
+    ledc_channel_t canal = (ledc_channel_t)(intptr_t)pvParameters;
+    ESP_LOGI(TAG, "Servo canal %d -> girando 120 graus anti-horario", canal);
+    mover_servo(canal, ANGULO_ABERTURA);  // Vai para 120° (anti-horário)
+    vTaskDelay(pdMS_TO_TICKS(3000));      // Aguarda 3 segundos
+    ESP_LOGI(TAG, "Servo canal %d -> retornando 120 graus para 0", canal);
+    mover_servo(canal, ANGULO_REPOUSO);   // Retorna os 120° para 0°
+    vTaskDelete(NULL);
+}
+
+static void init_hardware(void) {
+    // 1. Timer 0 (50Hz, 14-bit) e Canais 0 e 1 para os Servos
+    ledc_timer_config_t timer_servos = {};
+    timer_servos.speed_mode      = LEDC_LOW_SPEED_MODE;
+    timer_servos.duty_resolution = LEDC_TIMER_14_BIT;
+    timer_servos.timer_num       = LEDC_TIMER_0;
+    timer_servos.freq_hz         = 50;
+    timer_servos.clk_cfg         = LEDC_AUTO_CLK;
+    ESP_ERROR_CHECK(ledc_timer_config(&timer_servos));
+
+    ledc_channel_config_t ch_vermelho = {};
+    ch_vermelho.gpio_num   = PIN_SERVO_VERMELHO;
+    ch_vermelho.speed_mode = LEDC_LOW_SPEED_MODE;
+    ch_vermelho.channel    = LEDC_CHANNEL_0;
+    ch_vermelho.timer_sel  = LEDC_TIMER_0;
+    ch_vermelho.duty       = angulo_para_duty(ANGULO_REPOUSO);
+    ch_vermelho.hpoint     = 0;
+    ESP_ERROR_CHECK(ledc_channel_config(&ch_vermelho));
+
+    ledc_channel_config_t ch_azul = {};
+    ch_azul.gpio_num   = PIN_SERVO_AZUL;
+    ch_azul.speed_mode = LEDC_LOW_SPEED_MODE;
+    ch_azul.channel    = LEDC_CHANNEL_1;
+    ch_azul.timer_sel  = LEDC_TIMER_0;
+    ch_azul.duty       = angulo_para_duty(ANGULO_REPOUSO);
+    ch_azul.hpoint     = 0;
+    ESP_ERROR_CHECK(ledc_channel_config(&ch_azul));
+
+    // 2. Configuração I2C para o Sensor RGB TCS34725 (GPIOs 8 e 9)
+    i2c_config_t i2c_conf = {};
+    i2c_conf.mode = I2C_MODE_MASTER;
+    i2c_conf.sda_io_num = I2C_MASTER_SDA_IO;
+    i2c_conf.scl_io_num = I2C_MASTER_SCL_IO;
+    i2c_conf.sda_pullup_en = GPIO_PULLUP_ENABLE;
+    i2c_conf.scl_pullup_en = GPIO_PULLUP_ENABLE;
+    i2c_conf.master.clk_speed = 100000;
+
+    i2c_param_config(I2C_MASTER_NUM, &i2c_conf);
+    i2c_driver_install(I2C_MASTER_NUM, i2c_conf.mode, 0, 0, 0);
+
+    // Liga o sensor TCS34725 (PON + AEN)
+    uint8_t cmd_enable[2] = {0x80 | 0x00, 0x03};
+    esp_err_t ret = i2c_master_write_to_device(I2C_MASTER_NUM, TCS34725_ADDR, cmd_enable, 2, pdMS_TO_TICKS(100));
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "Sensor TCS34725 inicializado com sucesso!");
+    } else {
+        ESP_LOGE(TAG, "Falha ao comunicar com TCS34725 (verifique SDA=8, SCL=9)");
+    }
+}
+
+// --- COMUNICAÇÃO WI-FI ---
+
+static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
+        esp_wifi_connect();
+    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t* disc = (wifi_event_sta_disconnected_t*) event_data;
+        ESP_LOGW(TAG, "Wi-Fi desconectado (motivo: %d). Tentando reconectar...", disc->reason);
+        esp_wifi_connect();
+    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
+        ESP_LOGI(TAG, "Wi-Fi CONECTADO! IP: " IPSTR, IP2STR(&event->ip_info.ip));
+        xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
+    }
+}
+
+static void init_wifi(void) {
+    s_wifi_event_group = xEventGroupCreate();
+    esp_netif_init();
+    esp_event_loop_create_default();
+    esp_netif_create_default_wifi_sta();
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    esp_wifi_init(&cfg);
+
+    esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL);
+    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL);
+
+    wifi_config_t wifi_config = {};
+    strcpy((char *)wifi_config.sta.ssid, WIFI_SSID);
+    strcpy((char *)wifi_config.sta.password, WIFI_PASS);
+
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
+    esp_wifi_start();
+
+    ESP_LOGI(TAG, "Aguardando conexao Wi-Fi na rede: %s...", WIFI_SSID);
+    xEventGroupWaitBits(s_wifi_event_group, WIFI_CONNECTED_BIT, pdFALSE, pdFALSE, portMAX_DELAY);
+}
+
+// --- COMUNICAÇÃO AWS MQTT ---
+
+static void sincronizar_dados(void) {
+    if (mqtt_client != NULL) {
+        cJSON *root = cJSON_CreateObject();
+        cJSON_AddNumberToObject(root, "vermelhas", cont_vermelho);
+        cJSON_AddNumberToObject(root, "azuis", cont_azul);
+        cJSON_AddBoolToObject(root, "status", sistema_ativo);
+        char *json_str = cJSON_PrintUnformatted(root);
+
+        esp_mqtt_client_publish(mqtt_client, TOPIC_PUB_STATUS, json_str, 0, 1, 0);
+
+        free(json_str);
+        cJSON_Delete(root);
+    }
+}
+
+static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data) {
+    esp_mqtt_event_handle_t event = (esp_mqtt_event_handle_t)event_data;
+
+    switch ((esp_mqtt_event_id_t)event_id) {
+        case MQTT_EVENT_CONNECTED:
+            ESP_LOGI(TAG, "Conectado ao AWS IoT Core!");
+            esp_mqtt_client_subscribe(mqtt_client, TOPIC_SUB_COMANDO, 1);
+            sincronizar_dados();
+            break;
+
+        case MQTT_EVENT_DATA: {
+            char payload[128] = {0};
+            int len = event->data_len < (int)sizeof(payload) - 1 ? event->data_len : (int)sizeof(payload) - 1;
+            memcpy(payload, event->data, len);
+            ESP_LOGI(TAG, "Comando recebido do Flutter: %s", payload);
+
+            cJSON *json = cJSON_Parse(payload);
+            if (json) {
+                cJSON *acao = cJSON_GetObjectItem(json, "acao");
+                if (cJSON_IsString(acao)) {
+                    if (strcmp(acao->valuestring, "LIGAR") == 0) {
+                        sistema_ativo = true;
+                        ESP_LOGI(TAG, "Deteccao RGB ATIVADA");
+                    } else if (strcmp(acao->valuestring, "DESLIGAR") == 0) {
+                        sistema_ativo = false;
+                        ESP_LOGI(TAG, "Deteccao RGB PAUSADA");
+                    } else if (strcmp(acao->valuestring, "ZERAR") == 0) {
+                        cont_vermelho = 0;
+                        cont_azul = 0;
+                        ESP_LOGI(TAG, "Contadores ZERADOS");
+                    }
+                    sincronizar_dados();
+                }
+                cJSON_Delete(json);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static void init_aws_mqtt(void) {
+    esp_mqtt_client_config_t mqtt_cfg = {};
+    mqtt_cfg.broker.address.uri = AWS_IOT_ENDPOINT;
+    mqtt_cfg.broker.verification.certificate = (const char *)aws_root_ca_pem_start;
+    mqtt_cfg.credentials.client_id = CLIENT_ID;
+    mqtt_cfg.credentials.authentication.certificate = (const char *)certificate_pem_crt_start;
+    mqtt_cfg.credentials.authentication.key = (const char *)private_pem_key_start;
+
+    mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
+    esp_mqtt_client_register_event(mqtt_client, (esp_mqtt_event_id_t)ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
+    esp_mqtt_client_start(mqtt_client);
+}
+
+// --- TASK DE LEITURA DO SENSOR DE COR E ACIONAMENTO DOS SERVOS ---
+
+static void ler_sensor_cor_task(void *pvParameters) {
+    uint8_t reg = 0x80 | 0x14;
+    uint8_t data[8];
+
+    while (1) {
+        esp_err_t ret = i2c_master_write_read_device(I2C_MASTER_NUM, TCS34725_ADDR, &reg, 1, data, 8, pdMS_TO_TICKS(100));
+        if (ret == ESP_OK) {
+            uint16_t c = (data[1] << 8) | data[0];
+            uint16_t r = (data[3] << 8) | data[2];
+            uint16_t g = (data[5] << 8) | data[4];
+            uint16_t b = (data[7] << 8) | data[6];
+
+            ESP_LOGI(TAG, "Leitura RGB -> Clear: %u | R: %u | G: %u | B: %u | Sistema: %s",
+                     c, r, g, b, sistema_ativo ? "ATIVO" : "PAUSADO");
+
+            if (sistema_ativo && c > 200) {
+                if (r > b * 1.4 && r > g * 1.4) {
+                    ESP_LOGI(TAG, ">>> Tampinha VERMELHA detectada! Total: %d", cont_vermelho + 1);
+                    cont_vermelho++;
+                    sincronizar_dados();
+                    xTaskCreate(acionar_descarte_task, "servo_red", 2048, (void *)(intptr_t)LEDC_CHANNEL_0, 5, NULL);
+                    vTaskDelay(pdMS_TO_TICKS(3500));
+                } else if (b > r * 1.3 && b > g * 1.1) {
+                    ESP_LOGI(TAG, ">>> Tampinha AZUL detectada! Total: %d", cont_azul + 1);
+                    cont_azul++;
+                    sincronizar_dados();
+                    xTaskCreate(acionar_descarte_task, "servo_blue", 2048, (void *)(intptr_t)LEDC_CHANNEL_1, 5, NULL);
+                    vTaskDelay(pdMS_TO_TICKS(3500));
+                }
+            }
+        } else {
+            ESP_LOGW(TAG, "Erro na leitura I2C do sensor TCS34725");
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+}
+
+extern "C" void app_main(void) {
+    nvs_flash_init();
+    init_hardware();
+    init_wifi();
+    init_aws_mqtt();
+
+    xTaskCreate(ler_sensor_cor_task, "sensor_cor", 4096, NULL, 5, NULL);
+
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}

@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Esteira Seletora IoT • Telemetria & Sistemas Embarcados</title>
+  <style>
+    :root {
+      --bg-escuro: #060d0b;
+      --bg-gradiente: #0a1714;
+      --card-escuro: #0d1d19;
+      --card-elevado: #122621;
+      --borda-sutil: #1c3830;
+      --borda-destaque: #285246;
+      --verde-principal: #10b981;
+      --verde-claro: #34d399;
+      --verde-fundo: rgba(16, 185, 129, 0.08);
+      --vermelho-principal: #ef4444;
+      --vermelho-claro: #f87171;
+      --vermelho-fundo: rgba(239, 68, 68, 0.08);
+      --ciano-tech: #38bdf8;
+      --texto-claro: #f1f5f9;
+      --texto-suave: #94a3b8;
+      --texto-apagado: #64748b;
+      --mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Consolas, monospace;
+      --sans: 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: radial-gradient(circle at top right, var(--bg-gradiente), var(--bg-escuro) 60%);
+      color: var(--texto-claro);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding: 24px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* Cabeçalho Industrial */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 18px 24px;
+      background-color: var(--card-escuro);
+      border: 1px solid var(--borda-sutil);
+      border-radius: 16px;
+      margin-bottom: 20px;
+    }
+
+    .marca {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .icone-sistema {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(56, 189, 248, 0.12));
+      border: 1px solid var(--borda-destaque);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--verde-claro);
+    }
+
+    .titulo-grupo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .titulo h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: var(--texto-claro);
+    }
+
+    .tag-firmware {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background-color: rgba(56, 189, 248, 0.12);
+      color: var(--ciano-tech);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .titulo p {
+      font-size: 0.82rem;
+      color: var(--texto-suave);
+      margin-top: 2px;
+    }
+
+    .controles-topo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-aba {
+      background-color: var(--bg-escuro);
+      color: var(--texto-suave);
+      border: 1px solid var(--borda-sutil);
+      padding: 9px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.84rem;
+      transition: all 0.2s ease;
+    }
+
+    .btn-aba:hover {
+      color: var(--texto-claro);
+      border-color: var(--borda-destaque);
+    }
+
+    .btn-aba.ativo {
+      background-color: rgba(16, 185, 129, 0.16);
+      color: var(--verde-claro);
+      border-color: var(--verde-principal);
+    }
+
+    .badge-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background-color: rgba(6, 78, 59, 0.7);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: var(--verde-claro);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .badge-status.offline {
+      background-color: rgba(127, 29, 29, 0.7);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: #fca5a5;
+    }
+
+    .ponto-pulso {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--verde-claro);
+      box-shadow: 0 0 8px var(--verde-claro);
+      animation: pulsar 1.5s infinite;
+    }
+
+    .badge-status.offline .ponto-pulso {
+      background-color: var(--vermelho-claro);
+      box-shadow: none;
+      animation: none;
+    }
+
+    @keyframes pulsar {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.85); }
+    }
+
+    /* Faixa de Telemetria Superior */
+    .barra-telemetria {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .barra-telemetria {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 520px) {
+      .barra-telemetria {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .mini-kpi {
+      background-color: var(--card-escuro);
+      border: 1px solid var(--borda-sutil);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mini-kpi-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--texto-apagado);
+    }
+
+    .mini-kpi-valor {
+      font-family: var(--mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--texto-claro);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mini-kpi-valor.destaque-verde {
+      color: var(--verde-claro);
+    }
+
+    /* Grid Principal: Operação + Painel Técnico */
+    .grid-principal {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .grid-principal {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background-color: var(--card-escuro);
+      border: 1px solid var(--borda-sutil);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 18px;
+    }
+
+    .label-secao {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--texto-suave);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Card Total */
+    .card-total {
+      background: linear-gradient(145deg, var(--card-elevado) 0%, var(--card-escuro) 100%);
+      border-color: var(--borda-destaque);
+    }
+
+    .card-total-topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .pill-taxa {
+      font-family: var(--mono);
+      background-color: rgba(16, 185, 129, 0.14);
+      color: var(--verde-claro);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      padding: 3px 10px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .numero-gigante {
+      font-family: var(--mono);
+      font-size: 3.4rem;
+      font-weight: 800;
+      margin: 8px 0 16px 0;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -1px;
+    }
+
+    .barra-progresso {
+      width: 100%;
+      height: 12px;
+      background-color: var(--bg-escuro);
+      border: 1px solid var(--borda-sutil);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .prog-vermelho {
+      background: linear-gradient(90deg, #dc2626, var(--vermelho-principal));
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+
+    .prog-verde {
+      background: linear-gradient(90deg, var(--verde-principal), var(--verde-claro));
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+
+    .legenda-progresso {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    /* Cards de Atuação por Canal */
+    .grid-cores {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 520px) {
+      .grid-cores {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card-cor {
+      border-radius: 16px;
+      padding: 20px;
+      background-color: var(--card-escuro);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card-cor.vermelho {
+      background: linear-gradient(160deg, var(--vermelho-fundo), var(--card-escuro) 75%);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .card-cor.verde {
+      background: linear-gradient(160deg, var(--verde-fundo), var(--card-escuro) 75%);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .card-cor-topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.5px;
+    }
+
+    .card-cor.vermelho .titulo-cor { color: var(--vermelho-claro); }
+    .card-cor.verde .titulo-cor { color: var(--verde-claro); }
+
+    .pct-badge {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background-color: rgba(255, 255, 255, 0.05);
+    }
+
+    .valor-cor {
+      font-family: var(--mono);
+      font-size: 2.5rem;
+      font-weight: 800;
+      margin: 10px 0 4px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sub-atuador {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--texto-apagado);
+    }
+
+    /* Última Classificação */
+    .card-ultima {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .item-esq {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .badge-circulo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 0.85rem;
+      color: #ffffff;
+    }
+
+    .bg-v { background-color: var(--vermelho-principal); box-shadow: 0 0 14px rgba(239, 68, 68, 0.35); }
+    .bg-vd { background-color: var(--verde-principal); box-shadow: 0 0 14px rgba(16, 185, 129, 0.35); }
+    .bg-nd { background-color: #334155; }
+
+    .tag-hora {
+      font-family: var(--mono);
+      background-color: var(--bg-escuro);
+      border: 1px solid var(--borda-sutil);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      color: var(--texto-claro);
+    }
+
+    /* Log / Histórico */
+    .cabecalho-lista {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 20px 0 10px 0;
+    }
+
+    .item-historico {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background-color: var(--card-escuro);
+      border: 1px solid var(--borda-sutil);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      transition: border-color 0.2s;
+    }
+
+    .item-historico:hover {
+      border-color: var(--borda-destaque);
+    }
+
+    .hora-registro {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 0.82rem;
+      color: var(--texto-suave);
+    }
+
+    /* Coluna Direita: Painel Técnico Embarcado */
+    .painel-tecnico {
+      position: sticky;
+      top: 20px;
+    }
+
+    .lista-specs {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .spec-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background-color: var(--bg-escuro);
+      border: 1px solid var(--borda-sutil);
+      border-radius: 10px;
+      font-size: 0.8rem;
+    }
+
+    .spec-chave {
+      color: var(--texto-suave);
+      font-weight: 500;
+    }
+
+    .spec-valor {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 0.78rem;
+      color: var(--texto-claro);
+    }
+
+    .pipeline-box {
+      margin-top: 16px;
+      padding: 14px;
+      background-color: var(--bg-escuro);
+      border: 1px dashed var(--borda-destaque);
+      border-radius: 12px;
+    }
+
+    .pipeline-etapa {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--texto-suave);
+      padding: 5px 0;
+    }
+
+    .dot-etapa {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--verde-principal);
+      flex-shrink: 0;
+    }
+
+    .btn-sync {
+      width: 100%;
+      margin-top: 16px;
+      padding: 11px;
+      background-color: rgba(16, 185, 129, 0.14);
+      color: var(--verde-claro);
+      border: 1px solid var(--verde-principal);
+      font-weight: 700;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.84rem;
+      transition: all 0.2s ease;
+    }
+
+    .btn-sync:hover {
+      background-color: var(--verde-principal);
+      color: #042f2e;
+    }
+
+    .alerta-erro {
+      background-color: rgba(69, 10, 10, 0.85);
+      border: 1px solid var(--vermelho-principal);
+      color: #fecaca;
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 18px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      display: none;
+    }
+
+    /* Seção Histórico DynamoDB */
+    .lista-datas {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin: 12px 0 16px 0;
+    }
+
+    .chip-data {
+      background-color: var(--card-escuro);
+      border: 1px solid var(--borda-sutil);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      min-width: 120px;
+      transition: 0.2s;
+    }
+
+    .chip-data:hover {
+      border-color: var(--borda-destaque);
+    }
+
+    .chip-data.selecionado {
+      background-color: rgba(16, 185, 129, 0.18);
+      border-color: var(--verde-claro);
+    }
+
+    .oculto { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="marca">
+        <div class="icone-sistema" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+          </svg>
+        </div>
+        <div class="titulo">
+          <div class="titulo-grupo">
+            <h1>ESTEIRA SELETORA IoT</h1>
+            <span class="tag-firmware">ESP32-S3 • MQTT/TLS</span>
+          </div>
+          <p>Supervisão Industrial & Telemetria em Tempo Real via AWS IoT Core</p>
+        </div>
+      </div>
+
+      <div class="controles-topo">
+        <button id="btnAbaAoVivo" class="btn-aba ativo" onclick="alternarAba('aovivo')">Telemetria Ao Vivo</button>
+        <button id="btnAbaHistorico" class="btn-aba" onclick="alternarAba('historico')">Histórico DynamoDB</button>
+        <div id="badgeStatus" class="badge-status">
+          <span class="ponto-pulso"></span>
+          <span id="textoStatus">ONLINE</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="alertaErro" class="alerta-erro"></div>
+
+    <!-- FAIXA DE TELEMETRIA SUPERIOR -->
+    <div class="barra-telemetria">
+      <div class="mini-kpi">
+        <span class="mini-kpi-label">Data Operacional</span>
+        <span id="dataAtual" class="mini-kpi-valor">--/--/----</span>
+      </div>
+      <div class="mini-kpi">
+        <span class="mini-kpi-label">Última Sincronização</span>
+        <span id="ultimaHora" class="mini-kpi-valor destaque-verde">--:--:--</span>
+      </div>
+      <div class="mini-kpi">
+        <span class="mini-kpi-label">Latência API Cloud</span>
+        <span id="latenciaApi" class="mini-kpi-valor">-- ms</span>
+      </div>
+      <div class="mini-kpi">
+        <span class="mini-kpi-label">Ciclo de Polling</span>
+        <span class="mini-kpi-valor">3.0s (Automático)</span>
+      </div>
+    </div>
+
+    <div class="grid-principal">
+      <!-- COLUNA ESQUERDA: MONITORAMENTO -->
+      <div>
+        <!-- ABA TEMPO REAL -->
+        <div id="secaoAoVivo">
+          <div class="card card-total">
+            <div class="card-total-topo">
+              <span class="label-secao">Total de Peças Classificadas</span>
+              <span class="pill-taxa">EFICIÊNCIA 100%</span>
+            </div>
+            <div id="totalSeparado" class="numero-gigante">0</div>
+            <div class="barra-progresso">
+              <div id="barraVermelho" class="prog-vermelho" style="width: 0%"></div>
+              <div id="barraVerde" class="prog-verde" style="width: 0%"></div>
+            </div>
+            <div class="legenda-progresso">
+              <span id="legendaVermelho" style="color: var(--vermelho-claro);">Canal Vermelho: 0%</span>
+              <span id="legendaVerde" style="color: var(--verde-claro);">Canal Verde: 0%</span>
+            </div>
+          </div>
+
+          <div class="grid-cores">
+            <div class="card-cor vermelho">
+              <div class="card-cor-topo">
+                <span class="titulo-cor">CANAL VERMELHO</span>
+                <span id="pctVermelhoCard" class="pct-badge">0%</span>
+              </div>
+              <div id="valorVermelho" class="valor-cor">0</div>
+              <div class="sub-atuador">Atuador Servo 01 • Desvio A</div>
+            </div>
+
+            <div class="card-cor verde">
+              <div class="card-cor-topo">
+                <span class="titulo-cor">CANAL VERDE</span>
+                <span id="pctVerdeCard" class="pct-badge">0%</span>
+              </div>
+              <div id="valorVerde" class="valor-cor">0</div>
+              <div class="sub-atuador">Atuador Servo 02 • Desvio B</div>
+            </div>
+          </div>
+
+          <div class="card card-ultima">
+            <div class="item-esq">
+              <div id="badgeUltimaCor" class="badge-circulo bg-nd">-</div>
+              <div>
+                <div class="label-secao" style="font-size: 0.68rem;">Última Leitura do Sensor RGB</div>
+                <div id="nomeUltimaCor" style="font-weight: 800; font-size: 1.05rem;">Aguardando objeto</div>
+              </div>
+            </div>
+            <div id="horaUltimaCor" class="tag-hora">--:--:--</div>
+          </div>
+
+          <div class="cabecalho-lista">
+            <span class="label-secao">Log de Eventos em Tempo Real (Últimos 5)</span>
+            <span style="font-family: var(--mono); font-size: 0.72rem; color: var(--texto-apagado);">FIFO STREAM</span>
+          </div>
+          <div id="listaHistoricoAoVivo">
+            <div class="card" style="color: var(--texto-suave); font-size: 0.88rem;">
+              Aguardando leitura óptica do sensor TCS34725 na esteira...
+            </div>
+          </div>
+        </div>
+
+        <!-- ABA HISTÓRICO DYNAMODB -->
+        <div id="secaoHistorico" class="oculto">
+          <div class="label-secao">Partições de Data • Amazon DynamoDB</div>
+          <div id="listaDatas" class="lista-datas"></div>
+
+          <div class="card">
+            <div id="tituloResumoDia" class="label-secao" style="color: var(--verde-claro);">RESUMO CONSOLIDADO DO DIA</div>
+            <div id="totalDia" style="font-family: var(--mono); font-size: 2rem; font-weight: 800; margin-top: 6px;">0 separações</div>
+          </div>
+
+          <div class="grid-cores">
+            <div class="card-cor vermelho">
+              <div class="card-cor-topo">
+                <span class="titulo-cor">CANAL VERMELHO</span>
+                <span id="pctVermelhoDia" class="pct-badge">0%</span>
+              </div>
+              <div id="valorVermelhoDia" class="valor-cor">0</div>
+            </div>
+
+            <div class="card-cor verde">
+              <div class="card-cor-topo">
+                <span class="titulo-cor">CANAL VERDE</span>
+                <span id="pctVerdeDia" class="pct-badge">0%</span>
+              </div>
+              <div id="valorVerdeDia" class="valor-cor">0</div>
+            </div>
+          </div>
+
+          <div class="cabecalho-lista">
+            <span class="label-secao">Registros Persistidos na Data Selecionada</span>
+          </div>
+          <div id="listaHistoricoDia"></div>
+        </div>
+      </div>
+
+      <!-- COLUNA DIREITA: ARQUITETURA & DIAGNÓSTICO EMBARCADO -->
+      <div>
+        <div class="card painel-tecnico">
+          <div class="label-secao" style="color: var(--ciano-tech);">Arquitetura Embarcada</div>
+          <p style="font-size: 0.8rem; color: var(--texto-suave); margin-top: 4px;">
+            Especificações do nó de borda e pipeline serverless de telemetria.
+          </p>
+
+          <div class="lista-specs">
+            <div class="spec-item">
+              <span class="spec-chave">Microcontrolador</span>
+              <span class="spec-valor">ESP32-S3</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-chave">Sensor Óptico</span>
+              <span class="spec-valor">TCS34725 (I2C)</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-chave">Atuação Mecânica</span>
+              <span class="spec-valor">2x Servos PWM</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-chave">Broker / Nuvem</span>
+              <span class="spec-valor">AWS IoT Core</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-chave">Persistência</span>
+              <span class="spec-valor">Amazon DynamoDB</span>
+            </div>
+          </div>
+
+          <div class="pipeline-box">
+            <div class="label-secao" style="font-size: 0.68rem; margin-bottom: 6px;">Fluxo de Telemetria</div>
+            <div class="pipeline-etapa"><span class="dot-etapa"></span>1. Leitura RGB (TCS34725)</div>
+            <div class="pipeline-etapa"><span class="dot-etapa"></span>2. Publicação MQTT sobre TLS</div>
+            <div class="pipeline-etapa"><span class="dot-etapa"></span>3. Regra IoT Core → Lambda</div>
+            <div class="pipeline-etapa"><span class="dot-etapa"></span>4. Gravação & Leitura DynamoDB</div>
+          </div>
+
+          <button class="btn-sync" onclick="atualizarAoVivo()">Forçar Sincronização Agora</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_AO_VIVO = "https://cshceo6mvxl5u377ipze5bftfe0hqmyp.lambda-url.us-east-1.on.aws/";
+    const API_HISTORICO = "https://f4fefanan7o6rand2avfjmnwde0iaego.lambda-url.us-east-1.on.aws/";
+
+    let dataSelecionada = null;
+
+    function formatarCor(sigla) {
+      const s = (sigla || "").toUpperCase();
+      if (s === "V") return { nome: "Vermelho", classe: "bg-v", sigla: "V" };
+      if (s === "VD" || s === "G") return { nome: "Verde", classe: "bg-vd", sigla: "VD" };
+      return { nome: "Aguardando", classe: "bg-nd", sigla: "-" };
+    }
+
+    function alternarAba(aba) {
+      const aoVivo = aba === "aovivo";
+      document.getElementById("secaoAoVivo").classList.toggle("oculto", !aoVivo);
+      document.getElementById("secaoHistorico").classList.toggle("oculto", aoVivo);
+      document.getElementById("btnAbaAoVivo").classList.toggle("ativo", aoVivo);
+      document.getElementById("btnAbaHistorico").classList.toggle("ativo", !aoVivo);
+      if (!aoVivo) carregarHistoricoBD();
+    }
+
+    async function atualizarAoVivo() {
+      const inicioReq = performance.now();
+      try {
+        const res = await fetch(API_AO_VIVO);
+        const json = await res.json();
+        const latencia = Math.round(performance.now() - inicioReq);
+
+        const total = json.tampas_passadas || 0;
+        const vermelho = json.vermelho || 0;
+        const verde = json.verde || 0;
+        const somaCores = vermelho + verde;
+        const pctV = somaCores > 0 ? Math.round((vermelho * 100) / somaCores) : 0;
+        const pctVd = somaCores > 0 ? Math.round((verde * 100) / somaCores) : 0;
+
+        document.getElementById("dataAtual").textContent = json.data || "--/--/----";
+        document.getElementById("ultimaHora").textContent = json.ultima_hora || "--:--:--";
+        document.getElementById("latenciaApi").textContent = `${latencia} ms`;
+        document.getElementById("totalSeparado").textContent = total;
+
+        document.getElementById("barraVermelho").style.width = `${pctV}%`;
+        document.getElementById("barraVerde").style.width = `${pctVd}%`;
+        document.getElementById("legendaVermelho").textContent = `Canal Vermelho: ${pctV}%`;
+        document.getElementById("legendaVerde").textContent = `Canal Verde: ${pctVd}%`;
+
+        document.getElementById("valorVermelho").textContent = vermelho;
+        document.getElementById("pctVermelhoCard").textContent = `${pctV}%`;
+        document.getElementById("valorVerde").textContent = verde;
+        document.getElementById("pctVerdeCard").textContent = `${pctVd}%`;
+
+        const infoUltima = formatarCor(json.ultima_cor);
+        const badgeUltima = document.getElementById("badgeUltimaCor");
+        badgeUltima.className = `badge-circulo ${infoUltima.classe}`;
+        badgeUltima.textContent = infoUltima.sigla;
+        document.getElementById("nomeUltimaCor").textContent = infoUltima.nome;
+        document.getElementById("horaUltimaCor").textContent = json.ultima_hora || "--:--:--";
+
+        const listaEl = document.getElementById("listaHistoricoAoVivo");
+        const historico = (json.historico || []).slice(0, 5);
+        if (historico.length === 0) {
+          listaEl.innerHTML = `<div class="card" style="color: var(--texto-suave); font-size: 0.88rem;">Aguardando leitura óptica do sensor TCS34725 na esteira...</div>`;
+        } else {
+          listaEl.innerHTML = historico.map(item => {
+            const c = formatarCor(item.cor);
+            return `
+              <div class="item-historico">
+                <div class="item-esq">
+                  <div class="badge-circulo ${c.classe}">${c.sigla}</div>
+                  <div>
+                    <div style="font-weight: 700; font-size: 0.92rem;">${c.nome}</div>
+                    <div style="font-family: var(--mono); font-size: 0.74rem; color: var(--texto-suave);">SEQ #${item.tampas_passadas || 0} • CLASSIFICADO</div>
+                  </div>
+                </div>
+                <div class="hora-registro">${item.hora || "--:--:--"}</div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        document.getElementById("badgeStatus").classList.remove("offline");
+        document.getElementById("textoStatus").textContent = "ONLINE";
+        document.getElementById("alertaErro").style.display = "none";
+      } catch (e) {
+        document.getElementById("badgeStatus").classList.add("offline");
+        document.getElementById("textoStatus").textContent = "OFFLINE";
+        document.getElementById("latenciaApi").textContent = "TIMEOUT";
+        const alerta = document.getElementById("alertaErro");
+        alerta.textContent = `[ERRO TELEMETRIA AWS] Falha ao consultar endpoint: ${e.message}`;
+        alerta.style.display = "block";
+      }
+    }
+
+    async function carregarHistoricoBD(dataFiltro = dataSelecionada) {
+      try {
+        const url = dataFiltro ? `${API_HISTORICO}?data=${encodeURIComponent(dataFiltro)}` : API_HISTORICO;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        const dias = json.dias_disponiveis || [];
+        const detalhe = json.detalhe_dia || {};
+        if (!dataSelecionada && detalhe.data) dataSelecionada = detalhe.data;
+
+        document.getElementById("listaDatas").innerHTML = dias.map(d => `
+          <div class="chip-data ${d.data === dataSelecionada ? 'selecionado' : ''}" onclick="selecionarDia('${d.data}')">
+            <div style="font-family: var(--mono); font-weight: 700; font-size: 0.85rem;">${d.data}</div>
+            <div style="font-size: 0.75rem; color: var(--texto-suave); margin-top: 2px;">${d.total} registros</div>
+          </div>
+        `).join("");
+
+        const vDia = detalhe.vermelho || 0;
+        const vdDia = detalhe.verde || 0;
+        const soma = vDia + vdDia;
+        const pctV = soma > 0 ? Math.round((vDia * 100) / soma) : 0;
+        const pctVd = soma > 0 ? Math.round((vdDia * 100) / soma) : 0;
+
+        document.getElementById("tituloResumoDia").textContent = `RESUMO CONSOLIDADO: ${dataSelecionada || "--/--/----"}`;
+        document.getElementById("totalDia").textContent = `${detalhe.total || 0} separações`;
+        document.getElementById("valorVermelhoDia").textContent = vDia;
+        document.getElementById("pctVermelhoDia").textContent = `${pctV}%`;
+        document.getElementById("valorVerdeDia").textContent = vdDia;
+        document.getElementById("pctVerdeDia").textContent = `${pctVd}%`;
+
+        const histDia = (detalhe.historico || []).slice(0, 10);
+        document.getElementById("listaHistoricoDia").innerHTML = histDia.length === 0
+          ? `<div class="card" style="color: var(--texto-suave);">Sem registros persistidos para esta data.</div>`
+          : histDia.map(h => {
+              const c = formatarCor(h.cor);
+              return `
+                <div class="item-historico">
+                  <div class="item-esq">
+                    <div class="badge-circulo ${c.classe}">${c.sigla}</div>
+                    <div>
+                      <div style="font-weight: 700; font-size: 0.92rem;">${c.nome}</div>
+                      <div style="font-family: var(--mono); font-size: 0.74rem; color: var(--texto-suave);">SEQ #${h.numero || 0} • DYNAMODB</div>
+                    </div>
+                  </div>
+                  <div class="hora-registro">${h.hora || "--:--:--"}</div>
+                </div>
+              `;
+            }).join("");
+      } catch (e) {
+        const alerta = document.getElementById("alertaErro");
+        alerta.textContent = `[ERRO DYNAMODB] Falha ao carregar histórico: ${e.message}`;
+        alerta.style.display = "block";
+      }
+    }
+
+    function selecionarDia(data) {
+      dataSelecionada = data;
+      carregarHistoricoBD(data);
+    }
+
+    // Inicialização
+    atualizarAoVivo();
+    setInterval(atualizarAoVivo, 3000);
+  </script>
+</body>
+</html>

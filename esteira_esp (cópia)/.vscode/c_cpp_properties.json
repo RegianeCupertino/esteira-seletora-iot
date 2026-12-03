@@ -1,0 +1,26 @@
+{
+  "configurations": [
+    {
+      "name": "ESP-IDF",
+      "compilerPath": "",
+      "intelliSenseMode": "linux-gcc-x64",
+      "includePath": [
+        "${workspaceFolder}/**",
+        "/home/regiane/.espressif/v5.2.6/esp-idf/components/**",
+        "/home/regiane/.espressif/v5.2.6/esp-idf/components/freertos/FreeRTOS-Kernel/include/**",
+        "/home/regiane/.espressif/v5.2.6/esp-idf/components/driver/include/**",
+        "/home/regiane/.espressif/v5.2.6/esp-idf/components/esp_common/include/**",
+        "/home/regiane/.espressif/v5.2.6/esp-idf/components/log/include/**"
+      ],
+      "browse": {
+        "path": [
+          "${workspaceFolder}",
+          "/home/regiane/.espressif/v5.2.6/esp-idf/components"
+        ],
+        "limitSymbolsToIncludedHeaders": true
+      },
+      "compileCommands": "/home/regiane/ProjetoIntegrador/esteira_esp/build/compile_commands.json"
+    }
+  ],
+  "version": 4
+}
